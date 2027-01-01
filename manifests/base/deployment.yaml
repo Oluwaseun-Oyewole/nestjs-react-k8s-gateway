@@ -1,0 +1,84 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: demo
+  labels:
+    app: demo
+spec:
+  # replicas: 2 //HPA handles replica
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0 # Keep every old pod until its replacement is ready
+
+  selector:
+    matchLabels:
+      app: demo
+
+  template:
+    metadata:
+      labels:
+        app: demo # Must match the selector in service.yaml
+    spec:
+      serviceAccountName: demo # Gets its permissions from rbac.yaml
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000 # Matches USER 1000 in the Dockerfile
+        runAsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+
+      containers:
+        - name: demo
+          image: demo-api:v1
+          imagePullPolicy: IfNotPresent # Download only if the server doesn't have it
+
+          ports:
+            - name: http # service.yaml sends traffic to this name
+              containerPort: 3000
+
+          env:
+            - name: DB_USER
+              value: postgres
+            - name: DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: demo-secret
+                  key: DB_PASSWORD
+
+          startupProbe: # Has the app finished starting? Allows about 60s
+            httpGet: { path: /api/health/live, port: http }
+            periodSeconds: 2
+            failureThreshold: 30
+
+          livenessProbe: # Is it still alive? If not, restart it
+            httpGet: { path: /api/health/live, port: http }
+            periodSeconds: 10
+            timeoutSeconds: 2
+            failureThreshold: 3
+
+          readinessProbe: # Can it take traffic? Also checks the database
+            httpGet: { path: /api/health/ready, port: http }
+            periodSeconds: 5
+            timeoutSeconds: 2
+            failureThreshold: 2
+
+          lifecycle:
+            preStop: # Runs before the container is stopped
+              sleep:
+                seconds: 5 # Let traffic move to other pods first
+
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              cpu: 500m
+              memory: 256Mi
+
+          securityContext:
+            allowPrivilegeEscalation: false # Can't gain extra permissions
+            readOnlyRootFilesystem: true # Can't modify the container's own files
+            capabilities:
+              drop: ["ALL"] # Remove special Linux powers
