@@ -26,7 +26,7 @@ You need OrbStack with Kubernetes turned on, `kubectl` and `helm`.
    kubectl apply -f manifests/cluster/gatewayclass.yaml
 
    # Namespace and database password
-   kubectl apply -f manifests/overlay/staging/namespace.yaml
+   kubectl apply -f manifests/overlay/dev/namespace.yaml
    kubectl create secret generic demo-secret -n demo \
      --from-literal=DB_PASSWORD="$(grep '^DB_PASSWORD=' api/.env | cut -d= -f2-)"
    ```
@@ -36,7 +36,7 @@ You need OrbStack with Kubernetes turned on, `kubectl` and `helm`.
 ```sh
 docker build -t demo-api:v1 ./api
 docker build -t demo-web:v1 ./web
-kubectl apply -k manifests/overlay/staging
+kubectl apply -k manifests/overlay/dev
 ```
 
 Open http://demo.k8s.orb.local. To check the API and database, open
